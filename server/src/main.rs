@@ -989,7 +989,7 @@ async fn page(uri: Uri) -> Response {
     else {
         return (
             StatusCode::NOT_FOUND,
-            "The page wasn't built. Run: cd site/web && trunk build --release, then rebuild the server.",
+            "The page wasn't built. Run: cd web && trunk build --release, then rebuild the server.",
         )
             .into_response();
     };
@@ -1053,7 +1053,7 @@ fn args() -> Args {
 }
 
 /// The bot's folder: here if it looks like the bot's, else the one above
-/// (running from site/ during development).
+/// (running from a folder inside the bot's).
 fn guess_bot_dir() -> PathBuf {
     let looks_like_bot = |dir: &Path| {
         ["config.cfg", "cookies.json", "config.default.cfg", "main.py"].iter().any(|f| dir.join(f).exists())

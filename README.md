@@ -9,7 +9,7 @@ opens the page. The page is Rust too (Leptos, compiled to WebAssembly) and is
 built into the program, so there's one file to ship.
 
 ```
-site/
+tradebot-dashboard-rs/
 ├── shared/   types both sides use: a mismatch is a compile error
 ├── server/   axum: config.cfg, configs/, cookies.json, trade_partners.json
 └── web/      the page
@@ -23,7 +23,7 @@ Releases come with it: run `tradebot-site` from the bot's folder. From source:
 ```sh
 nix develop
 ./build.sh
-./target/release/tradebot-site   # opens http://127.0.0.1:7878
+./target/release/tradebot-site --bot-dir /path/to/TradebotRBX   # opens http://127.0.0.1:7878
 ```
 
 Without `nix develop`:

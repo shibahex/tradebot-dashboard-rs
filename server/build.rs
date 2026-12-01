@@ -12,7 +12,7 @@ fn main() {
             dist.join("index.html"),
             "<!doctype html><meta charset=utf-8><title>Not built</title>\
              <p style=\"font:16px system-ui;margin:3rem\">The page isn't built yet. \
-             Run <code>trunk build --release</code> in <code>site/web</code>, then \
+             Run <code>trunk build --release</code> in <code>web</code>, then \
              build the server again.</p>",
         )
         .expect("write placeholder");
