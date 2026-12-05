@@ -428,6 +428,50 @@ async fn trade_limits(State(app): State<Shared>, Query(q): Query<DaysQuery>) -> 
     Json(found.await.unwrap_or_default())
 }
 
+const RETRY_SECTION: &str = "Trade Partners";
+const RETRY_KEY: &str = "Limit Retry Minutes";
+const RETRY_DEFAULT: &str = "5, 30, 60, 120";
+
+/// [Trade Partners] Limit Retry Minutes from config.cfg (the default when
+/// an older config doesn't have it).
+async fn get_limit_retry(State(app): State<Shared>) -> Answer<shared::LimitRetry> {
+    let text = std::fs::read_to_string(app.config_path()).unwrap_or_default();
+    let minutes = config::value_of(&text, RETRY_SECTION, RETRY_KEY).unwrap_or_else(|| RETRY_DEFAULT.to_string());
+    Ok(Json(shared::LimitRetry { minutes }))
+}
+
+async fn set_limit_retry(State(app): State<Shared>, Json(req): Json<shared::LimitRetry>) -> Answer<shared::LimitRetry> {
+    let mut minutes = Vec::new();
+    for part in req.minutes.split([',', ' ']).map(str::trim).filter(|p| !p.is_empty()) {
+        match part.parse::<f64>() {
+            Ok(m) if m.is_finite() && m > 0.0 => minutes.push(part.to_string()),
+            _ => return Err(Fail::bad(format!("{part} isn't a number of minutes above 0"))),
+        }
+    }
+    if minutes.is_empty() {
+        return Err(Fail::bad("Give at least one number of minutes, like 5, 30, 60, 120"));
+    }
+    let value = minutes.join(", ");
+    let _lock = app.write_lock.lock().map_err(|_| Fail::bad("busy"))?;
+    let path = app.config_path();
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| Fail::bad(format!("Couldn't read {}: {e}. Start the bot once to make it.", path.display())))?;
+    if !app.backed_up.swap(true, Ordering::SeqCst) {
+        std::fs::write(app.bot_dir.join("config.backup.cfg"), &text)
+            .map_err(|e| Fail::bad(format!("Couldn't back up config.cfg first: {e}")))?;
+    }
+    let note = [
+        "When Roblox refuses a trade for the daily limit and the bot can't tell",
+        "when it lifts (trades sent outside the bot), it checks again after these",
+        "minutes, the next one each refusal in a row (the last repeats). A sent",
+        "trade starts over at the first.",
+    ];
+    let new_text = config::set_or_add(&text, RETRY_SECTION, RETRY_KEY, &value, &note, "Max Trades Per Hour");
+    files::write_atomic(&path, new_text.as_bytes())
+        .map_err(|e| Fail::bad(format!("Couldn't save {}: {e}", path.display())))?;
+    Ok(Json(shared::LimitRetry { minutes: value }))
+}
+
 #[derive(Deserialize)]
 struct LimitQuery {
     limit: Option<usize>,
@@ -521,6 +565,51 @@ async fn trade_detail(
     .await
     .map_err(|e| Fail::bad(e.to_string()))??;
     Ok(Json(detail))
+}
+
+/// Copies of every tradeable item the account holds (plain id -> copies,
+/// on hold included), Rolimons-listed or not: to spot trades asking for
+/// items it no longer has.
+async fn trade_owned(
+    State(app): State<Shared>,
+    UrlPath(account): UrlPath<u64>,
+) -> Answer<std::collections::HashMap<String, u32>> {
+    let owned = tokio::task::spawn_blocking(move || app.trades.inventory(&app.cookies_path(), account))
+        .await
+        .map_err(|e| Fail::bad(e.to_string()))??;
+    Ok(Json(owned.into_iter().map(|(id, copies, _)| (id, copies)).collect()))
+}
+
+/// Accepts or declines incoming trades through the bot (it solves 2FA).
+async fn trade_action(
+    State(app): State<Shared>,
+    UrlPath(account): UrlPath<u64>,
+    Json(req): Json<shared::TradeAction>,
+) -> Answer<shared::TradeActionResult> {
+    if !matches!(req.action.as_str(), "accept" | "decline") {
+        return Err(Fail::bad("Unknown action.".to_string()));
+    }
+    let result = tokio::task::spawn_blocking(move || -> Result<shared::TradeActionResult, String> {
+        let base = app.bot.base_command()?;
+        let mut request = serde_json::to_value(&req).map_err(|e| e.to_string())?;
+        request["account"] = account.into();
+        // Each decline waits a bit, each accept waits for Roblox to finish it
+        let each = if req.action == "accept" { 30 } else { 4 };
+        let timeout = std::time::Duration::from_secs(120 + each * req.trade_ids.len() as u64);
+        let body = manage::run_bot_with(
+            &app.bot_dir,
+            &base,
+            &["--trade-action".into(), request.to_string()],
+            "TRADE_ACTION ",
+            timeout,
+            &[],
+        );
+        app.trades.forget(account);
+        serde_json::from_value(body?).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| Fail::bad(e.to_string()))??;
+    Ok(Json(result))
 }
 
 async fn people(State(app): State<Shared>, Query(query): Query<IdQuery>) -> Json<Vec<shared::Person>> {
@@ -1135,6 +1224,7 @@ async fn main() {
         .route("/ads", get(posted_ads))
         .route("/stats", get(stats_page))
         .route("/limits", get(trade_limits))
+        .route("/limits/retry", get(get_limit_retry).put(set_limit_retry))
         .route("/people", get(people))
         .route("/players/{id}/chart", get(player_chart))
         .route("/inventory/{account}", get(inventory))
@@ -1150,6 +1240,8 @@ async fn main() {
         .route("/people/by-name", get(people_by_name))
         .route("/example", get(profit_example))
         .route("/trades/{account}", get(trade_list))
+        .route("/trades/{account}/owned", get(trade_owned))
+        .route("/trades/{account}/action", post(trade_action))
         .route("/trades/{account}/{trade}", get(trade_detail));
 
     let router = Router::new()

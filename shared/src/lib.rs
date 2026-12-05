@@ -395,6 +395,30 @@ pub struct TradeDetail {
     pub gain: Totals,
 }
 
+/// Accept or decline incoming trades (the bot does it: accepts can need 2FA).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TradeAction {
+    /// "accept" or "decline".
+    pub action: String,
+    pub trade_ids: Vec<u64>,
+    /// Trade id -> who sent it, and the Overall win, for the inbound stats
+    /// (accepts only).
+    #[serde(default)]
+    pub traders: std::collections::HashMap<String, u64>,
+    #[serde(default)]
+    pub profits: std::collections::HashMap<String, i64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct TradeActionResult {
+    /// Trade id -> its status now ("Declined", "Completed", ...).
+    #[serde(default)]
+    pub done: std::collections::HashMap<String, String>,
+    /// Trade id -> why it didn't work.
+    #[serde(default)]
+    pub failed: std::collections::HashMap<String, String>,
+}
+
 // --------------------------------------------------------------- players ---
 
 /// Someone the bot looked at recently (from its log).
@@ -416,6 +440,14 @@ pub struct LimitsPage {
     pub from: i64,
     pub to: i64,
     pub accounts: Vec<AccountLimits>,
+}
+
+/// [Trade Partners] Limit Retry Minutes in config.cfg: how long an account
+/// waits to try sending again when Roblox refuses for the limit and the
+/// bot can't tell when it lifts. "5, 30, 60, 120".
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LimitRetry {
+    pub minutes: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

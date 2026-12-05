@@ -2,11 +2,12 @@
 //! trade limit, Max Trades Per Hour...), how long it waited and when it
 //! started sending again.
 
+use gloo_net::http::Method;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use shared::{AccountLimits, LimitPause, LimitsPage as Page};
+use shared::{AccountLimits, LimitPause, LimitRetry, LimitsPage as Page};
 
-use crate::api;
+use crate::{api, Store};
 
 /// "5:00 PM", or "Fri 5:00 PM" when it isn't today.
 fn clock(at: i64) -> String {
@@ -76,12 +77,66 @@ pub fn LimitsPage() -> impl IntoView {
                 <span><i class="block hourly"></i>"Max Trades Per Hour"</span>
                 <span><i class="block other"></i>"other pause"</span>
             </p>
+            <RetrySetting/>
             {move || match page.get() {
                 None => view! { <p class="muted">"Reading the log…"</p> }.into_any(),
                 Some(p) if p.accounts.is_empty() => view! { <p class="muted">"No accounts yet."</p> }.into_any(),
                 Some(p) => p.accounts.into_iter().map(|a| view! { <AccountRow account=a from=p.from to=p.to/> }).collect_view().into_any(),
             }}
         </div>
+    }
+}
+
+/// [Trade Partners] Limit Retry Minutes: how soon an account refused for the
+/// limit checks whether it can send again, when the bot can't tell.
+#[component]
+fn RetrySetting() -> impl IntoView {
+    let store = expect_context::<Store>();
+    let saved = RwSignal::new(String::new());
+    let text = RwSignal::new(String::new());
+    let saving = RwSignal::new(false);
+    spawn_local(async move {
+        if let Ok(found) = api::get::<LimitRetry>("/api/limits/retry").await {
+            let _ = saved.try_set(found.minutes.clone());
+            let _ = text.try_set(found.minutes);
+        }
+    });
+    let save = move |_| {
+        if saving.get_untracked() {
+            return;
+        }
+        saving.set(true);
+        let body = LimitRetry { minutes: text.get_untracked() };
+        spawn_local(async move {
+            match api::send::<LimitRetry>(Method::PUT, "/api/limits/retry", Some(&body)).await {
+                Ok(done) => {
+                    saved.set(done.minutes.clone());
+                    text.set(done.minutes);
+                    store.say_changed("Saved.");
+                }
+                Err(e) => store.say(e.message),
+            }
+            saving.set(false);
+        });
+    };
+    view! {
+        <section class="card limit-retry">
+            <div>
+                <h2>"Retry minutes"</h2>
+                <p class="muted small">
+                    "When Roblox refuses a trade for the daily limit and the bot can't tell when it lifts "
+                    "(trades sent outside the bot), it checks again after these minutes: the next one each "
+                    "refusal in a row, the last repeating. A sent trade starts over. Saved to config.cfg "
+                    "as [Trade Partners] Limit Retry Minutes (an account with its own config uses its own)."
+                </p>
+            </div>
+            <div class="limit-retry-edit">
+                <input type="text" placeholder="5, 30, 60, 120" prop:value=move || text.get()
+                    on:input=move |ev| text.set(event_target_value(&ev))/>
+                <button class="btn primary" disabled=move || saving.get() || text.get().trim() == saved.get().trim()
+                    on:click=save>"Save"</button>
+            </div>
+        </section>
     }
 }
 

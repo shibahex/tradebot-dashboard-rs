@@ -202,6 +202,14 @@ pub const STEPS: &[Step] = &[
                 f("Lowest demand you'll take", "Valued items, by Rolimons demand.", Control::Demand(("Items", "Min Demand"))),
                 f("RAP items sell at least", "", amount_or(("Items", "Min Daily Sales"), "a day", "Any")),
                 f("Days between sales, at most", "", amount_or(("Items", "Max Days Between Sales"), "days", "Any")),
+                f("Still take slower sellers", "When you give RAP items for one, your RAP items must win at least 1 Algorithm. Valued items don't count.", Control::Choice {
+                    r: ("Items", "Allow Slow Sellers"),
+                    options: &[
+                        Opt { value: "off", label: "Never", hint: "" },
+                        Opt { value: "counters", label: "In counters", hint: "" },
+                        Opt { value: "all", label: "Counters and sent trades", hint: "" },
+                    ],
+                }),
             ]),
             more("Projected and other items", "Projected = a price someone pushed up.", &[
                 f("Use Rolimons' projected tag too", "", Control::Toggle(("Projected", "Use Rolimons Projected Flag"))),

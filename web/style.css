@@ -2362,6 +2362,11 @@ input.text { width: 100%; }
 .limit-legend i.tick { width: 2px; height: 12px; background: var(--c-accepted); }
 .limit-legend i.tick.counter { background: var(--c-countered); }
 .limit-row { margin-bottom: 12px; }
+.limit-retry { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+.limit-retry > div:first-child { flex: 1 1 320px; }
+.limit-retry h2 { font-size: 16px; margin-bottom: 4px; }
+.limit-retry-edit { display: flex; gap: 8px; align-items: center; }
+.limit-retry-edit input { width: 160px; }
 .limit-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .limit-head h2 { font-size: 16px; }
 .limit-chart { display: block; width: 100%; height: 44px; border-radius: 6px; background: var(--card-2); }
@@ -2414,3 +2419,19 @@ input.text { width: 100%; }
 .mass-gains { margin-top: 8px; }
 .mass-keep { margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--line); }
 .mass-keep .field:first-child { padding-top: 12px; }
+
+/* Trades: accept / decline incoming, decline losses */
+.trade-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 0;
+}
+.confirm-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}

@@ -297,6 +297,18 @@ pub fn gain_of(ours: &TradeSide, theirs: &TradeSide) -> Totals {
 }
 
 impl Trades {
+    /// After accepting or declining: the account's lists and inventory are
+    /// out of date.
+    pub fn forget(&self, account: u64) {
+        let prefix = format!("{account}/");
+        if let Ok(mut lists) = self.lists.lock() {
+            lists.retain(|key, _| !key.starts_with(&prefix));
+        }
+        if let Ok(mut all) = self.inventories.lock() {
+            all.remove(&account);
+        }
+    }
+
     /// inventory(), kept for KEEP_INVENTORY.
     pub fn inventory(&self, cookies: &Path, account: u64) -> Result<Vec<(String, u32, u32)>, String> {
         self.inventory_of(cookies, account, account)

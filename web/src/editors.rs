@@ -99,6 +99,7 @@ pub fn plain_name(key: &str) -> Option<&'static str> {
         "min demand" => "Lowest demand you'll take",
         "min daily sales" => "RAP items: fewest sales a day",
         "max days between sales" => "RAP items: most days between sales",
+        "allow slow sellers" => "RAP items: still take slower sellers",
         "scan type" => "Whose owners to look for",
         "scan rares" => "Include rare items when looking for owners",
         "scrape rolimon ads" => "Trade people posting Rolimons trade ads",

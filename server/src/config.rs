@@ -349,3 +349,49 @@ fn find_line(lines: &[String], section: &str, key: &str) -> Option<usize> {
     }
     None
 }
+
+/// A setting's value in config text, if the file has it.
+pub fn value_of(text: &str, section: &str, key: &str) -> Option<String> {
+    let lines: Vec<String> = text.lines().map(str::to_string).collect();
+    let line = find_line(&lines, section, key)?;
+    split_setting(lines[line].trim()).map(|(_, v)| v.to_string())
+}
+
+/// Sets a setting, adding it (with its note) when an older file doesn't have
+/// it yet: right after `after` in its section, else at the section's end,
+/// else in a new section at the end of the file.
+pub fn set_or_add(text: &str, section: &str, key: &str, value: &str, note: &[&str], after: &str) -> String {
+    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+    let setting = format!("{key} = {value}");
+    if let Some(line) = find_line(&lines, section, key) {
+        lines[line] = setting;
+    } else {
+        let added = note.iter().map(|n| format!("# {n}")).chain([setting]);
+        match lines.iter().position(|l| section_name(l.trim()).is_some_and(|n| n.eq_ignore_ascii_case(section))) {
+            Some(start) => {
+                let end = lines[start + 1..]
+                    .iter()
+                    .position(|l| section_name(l.trim()).is_some())
+                    .map_or(lines.len(), |i| start + 1 + i);
+                // After `after`, or after the section's last setting
+                let at = find_line(&lines, section, after).map(|i| i + 1).unwrap_or_else(|| {
+                    (start + 1..end)
+                        .rev()
+                        .find(|&i| comment(lines[i].trim()).is_none() && split_setting(lines[i].trim()).is_some())
+                        .map_or(start + 1, |i| i + 1)
+                });
+                lines.splice(at..at, added);
+            }
+            None => {
+                lines.push(String::new());
+                lines.push(format!("[{section}]"));
+                lines.extend(added);
+            }
+        }
+    }
+    let mut out = lines.join("\n");
+    if text.ends_with('\n') || text.is_empty() {
+        out.push('\n');
+    }
+    out
+}
